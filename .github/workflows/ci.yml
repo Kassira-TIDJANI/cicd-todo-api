@@ -1,0 +1,82 @@
+name: 4 - CI Complète (Lint, Tests, Intégration, Build)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ci-pipeline:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: todos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      # 1. Récupération du code et installation
+      - name: Récupérer le code du dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js 22 avec cache npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      # 2. Vérification de la qualité du code (Lint & Types)
+      - name: Vérifier ESLint (zéro warning toléré)
+        run: npm run lint
+
+      - name: Vérifier les types TypeScript
+        run: npm run typecheck
+
+      # 3. Tests unitaires + couverture (>= 80 %)
+      - name: Exécuter les tests unitaires avec couverture
+        run: npm test -- --coverage
+
+      - name: Sauvegarder le rapport de couverture (Artifact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+      # 4. Migrations SQL & Tests d'intégration contre PostgreSQL
+      - name: Appliquer les migrations sur PostgreSQL
+        env:
+          DATABASE_URL: postgres://app:app@localhost:5432/todos
+        run: npm run db:migrate
+
+      - name: Exécuter les tests d'intégration
+        env:
+          DATABASE_URL: postgres://app:app@localhost:5432/todos
+        run: npm run test:integration
+
+      # 5. Compilation de l'application et sauvegarde du build
+      - name: Compiler l'application TypeScript
+        run: npm run build
+
+      - name: Sauvegarder le build compilé (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-todo-api
+          path: dist/
+          retention-days: 7
