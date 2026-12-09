@@ -1,4 +1,4 @@
-name: 5 - CI en 2 Jobs (Tests + Intégration puis Build)
+name: 6 - CI avec Matrice Node (22, 24) et Build
 
 on:
   push:
@@ -8,10 +8,14 @@ on:
   workflow_dispatch:
 
 jobs:
-  # JOB 1 
+  # JOB 1 : Tests exécutés en parallèle sur Node 22 et Node 24
   tests:
-    name: 1. Tests Unitaires et Intégration
+    name: 1. Tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [22, 24]
 
     services:
       postgres:
@@ -32,10 +36,10 @@ jobs:
       - name: Récupérer le code du dépôt
         uses: actions/checkout@v4
 
-      - name: Installer Node.js 22 avec cache npm
+      - name: Installer Node.js ${{ matrix.node-version }} avec cache npm
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
           cache: "npm"
 
       - name: Installer les dépendances
@@ -54,7 +58,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-report
+          name: coverage-report-node-${{ matrix.node-version }}
           path: coverage/
           retention-days: 7
 
