@@ -13,6 +13,6 @@ jobs:
       - name: Publier sur Discord avec action-discord
         uses: Ilshidur/action-discord@master
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK: ${{ secrets.WEBHOOK }}
         with:
           args: "Coucou ${{ github.event.repository.name }} !"
