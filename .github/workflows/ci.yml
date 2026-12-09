@@ -1,4 +1,4 @@
-name: 5 - CI en 2 Jobs (Test puis Build)
+name: 5 - CI en 2 Jobs (Tests + Intégration puis Build)
 
 on:
   push:
@@ -8,15 +8,31 @@ on:
   workflow_dispatch:
 
 jobs:
-  # JOB 1 : Tests unitaires
-  test:
-    name: 1. Tests unitaires
+  # JOB 1 
+  tests:
+    name: 1. Tests Unitaires et Intégration
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: todos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
-      - name: Récupérer le code
+      - name: Récupérer le code du dépôt
         uses: actions/checkout@v4
 
-      - name: Installer Node.js 22
+      - name: Installer Node.js 22 avec cache npm
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -25,19 +41,44 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      - name: Lancer les tests unitaires
+      - name: Vérifier ESLint
+        run: npm run lint
+
+      - name: Vérifier les types TypeScript
+        run: npm run typecheck
+
+      - name: Exécuter les tests unitaires avec couverture
         run: npm test -- --coverage
 
-  # JOB 2 : Compilation (ne démarre que si le job "test" réussit)
+      - name: Sauvegarder le rapport de couverture (Artifact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+      - name: Appliquer les migrations sur PostgreSQL
+        env:
+          DATABASE_URL: postgres://app:app@localhost:5432/todos
+        run: npm run db:migrate
+
+      - name: Exécuter les tests d'intégration
+        env:
+          DATABASE_URL: postgres://app:app@localhost:5432/todos
+        run: npm run test:integration
+
+  # JOB 2 
   build:
     name: 2. Build de l'application
     runs-on: ubuntu-latest
-    needs: test
+    needs: tests
+
     steps:
-      - name: Récupérer le code
+      - name: Récupérer le code du dépôt
         uses: actions/checkout@v4
 
-      - name: Installer Node.js 22
+      - name: Installer Node.js 22 avec cache npm
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -46,10 +87,10 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      - name: Compiler l'application
+      - name: Compiler l'application TypeScript
         run: npm run build
 
-      - name: Sauvegarder le build (Artifact)
+      - name: Sauvegarder le build compilé (Artifact)
         uses: actions/upload-artifact@v4
         with:
           name: dist-todo-api
